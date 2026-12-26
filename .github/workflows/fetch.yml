@@ -1,0 +1,41 @@
+name: fetch
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'go.txt' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: download
+        run: |
+          set -x
+          curl -fL --retry 2 --max-time 1800 -o UnitySetup-Android-Support-6000.0.75f1.exe "https://download.unity3d.com/download_unity/26349cd2a5c8/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-6000.0.75f1.exe"
+          curl -fL --retry 2 --max-time 1800 -o OpenJDK17.zip "https://download.unity3d.com/download_unity/open-jdk/open-jdk-win-x64/jdk17.0.9-9_f12c2989c2f749b13282640a12d7d624097f6c2d45144d87331f21ad352ab63e.zip"
+          ls -l
+          sha256sum *.exe *.zip | tee sums.txt
+
+      - name: publish release with assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          gh release create relay-mod UnitySetup-Android-Support-6000.0.75f1.exe OpenJDK17.zip \
+            --title "Unity 6000.0.75f1 android modules" \
+            --notes-file sums.txt
+          gh release view relay-mod --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"' | tee assets.txt
+
+      - name: report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l > status.txt 2>&1 || true
+          [ -f sums.txt ] && cat sums.txt >> status.txt || true
+          [ -f assets.txt ] && cat assets.txt >> status.txt || true
+          content=$(base64 -w0 status.txt)
+          gh api -X PUT "repos/${{ github.repository }}/contents/status.txt" -f message="status" -f content="$content" >> /dev/null && echo OK || echo FAIL
