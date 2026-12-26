@@ -24,18 +24,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -x
-          gh release create relay-mod UnitySetup-Android-Support-6000.0.75f1.exe OpenJDK17.zip \
-            --title "Unity 6000.0.75f1 android modules" \
-            --notes-file sums.txt
-          gh release view relay-mod --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"' | tee assets.txt
+          R="${{ github.repository }}"
+          gh release create relay-mod --repo "$R" --title "Unity 6000.0.75f1 android modules" --notes-file sums.txt 2>&1 | tee -a rel.log || true
+          gh release upload relay-mod UnitySetup-Android-Support-6000.0.75f1.exe --repo "$R" --clobber 2>&1 | tee -a rel.log || true
+          gh release upload relay-mod OpenJDK17.zip --repo "$R" --clobber 2>&1 | tee -a rel.log || true
+          gh release view relay-mod --repo "$R" --json assets --jq '.assets[] | "\(.name) \(.size)"' | tee assets.txt || true
 
       - name: report
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -l > status.txt 2>&1 || true
-          [ -f sums.txt ] && cat sums.txt >> status.txt || true
-          [ -f assets.txt ] && cat assets.txt >> status.txt || true
+          { echo "=== ls ==="; ls -l; echo "=== sums ==="; cat sums.txt 2>/dev/null; echo "=== rel.log ==="; cat rel.log 2>/dev/null; echo "=== assets ==="; cat assets.txt 2>/dev/null; } > status.txt 2>&1
           content=$(base64 -w0 status.txt)
           gh api -X PUT "repos/${{ github.repository }}/contents/status.txt" -f message="status" -f content="$content" >> /dev/null && echo OK || echo FAIL
+          content2=$(base64 -w0 rel.log 2>/dev/null || echo none)
+          gh api -X PUT "repos/${{ github.repository }}/contents/rel-log.txt" -f message="rel log" -f content="$content2" >> /dev/null || true
